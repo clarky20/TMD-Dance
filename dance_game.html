@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dance Party!</title>
+
+<!-- ── Firebase (optional – fill FIREBASE_CONFIG below to go online) ── -->
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0a1a;font-family:Arial,sans-serif;display:flex;flex-direction:column;
+  align-items:center;min-height:100vh;overflow:hidden;user-select:none}
+
+#bg-disco{position:fixed;inset:0;background:radial-gradient(circle at 50% 50%,#1a0033 0%,#0a0a1a 70%);z-index:0;transition:background .5s}
+.disco-light{position:fixed;width:300px;height:300px;border-radius:50%;opacity:0;animation:discoSpin 4s infinite;pointer-events:none;z-index:0}
+.disco-light.l1{background:radial-gradient(circle,#ff006644 0%,transparent 70%);top:-100px;left:10%;animation-delay:0s}
+.disco-light.l2{background:radial-gradient(circle,#00ffff44 0%,transparent 70%);top:-100px;left:50%;animation-delay:1s}
+.disco-light.l3{background:radial-gradient(circle,#ffff0044 0%,transparent 70%);top:-100px;right:10%;animation-delay:2s}
+@keyframes discoSpin{0%{opacity:0;transform:rotate(0deg) translateY(0)}20%{opacity:1}80%{opacity:1}100%{opacity:0;transform:rotate(360deg) translateY(400px)}}
+
+/* ── Screens ── */
+.screen{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,0.9);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px;text-align:center;padding:16px;overflow-y:auto}
+.screen.hidden{display:none}
+.panel-title{font-size:2.4rem;color:#fff;text-shadow:0 0 20px #ff00ff;animation:titlePulse 2s infinite}
+@keyframes titlePulse{0%,100%{text-shadow:0 0 20px #ff00ff,0 0 40px #ff00ff}50%{text-shadow:0 0 30px #00ffff,0 0 60px #00ffff}}
+.panel-sub{color:#ccc;font-size:.95rem;line-height:1.7}
+
+/* ── Buttons ── */
+.btn{background:linear-gradient(135deg,#ff00ff,#00ffff);color:#000;border:none;padding:12px 32px;
+  border-radius:50px;font-size:1.05rem;font-weight:bold;cursor:pointer;transition:transform .15s,box-shadow .15s;
+  box-shadow:0 0 20px #ff00ff88}
+.btn:hover{transform:scale(1.06);box-shadow:0 0 35px #ff00ffaa}
+.btn:disabled{opacity:.4;cursor:default;transform:none}
+.btn-ghost{background:rgba(255,255,255,0.1);color:#fff;border:1px solid rgba(255,255,255,0.25);
+  box-shadow:none;padding:10px 24px;font-size:.95rem}
+.btn-ghost:hover{background:rgba(255,255,255,0.2);box-shadow:none;transform:scale(1.04)}
+
+.row-btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+
+/* ── Difficulty ── */
+.diff-btn{background:transparent;color:#fff;border:2px solid #fff;padding:8px 20px;
+  border-radius:30px;font-size:.9rem;cursor:pointer;transition:all .15s}
+.diff-btn:hover,.diff-btn.selected{background:#fff;color:#000}
+
+/* ── Key guide ── */
+.key-guide{display:flex;gap:10px}
+.key-chip{padding:5px 12px;border-radius:8px;font-size:.8rem;font-weight:bold;border:2px solid}
+.key-chip.left{color:#ff4466;border-color:#ff4466;background:#ff446622}
+.key-chip.down{color:#44ff66;border-color:#44ff66;background:#44ff6622}
+.key-chip.up{color:#4466ff;border-color:#4466ff;background:#4466ff22}
+.key-chip.right{color:#ffaa00;border-color:#ffaa00;background:#ffaa0022}
+
+/* ── Player name input ── */
+#player-name-input{background:rgba(255,255,255,0.1);border:2px solid rgba(255,255,255,0.3);
+  color:#fff;padding:10px 18px;border-radius:30px;font-size:1rem;text-align:center;
+  outline:none;width:220px;transition:border-color .2s}
+#player-name-input:focus{border-color:#ff00ff}
+#player-name-input::placeholder{color:#888}
+
+/* ── Character Select ── */
+.char-grid{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;max-width:700px;padding:4px}
+.char-card{width:100px;background:rgba(255,255,255,0.06);border:2px solid rgba(255,255,255,0.15);
+  border-radius:16px;padding:10px 6px 8px;cursor:pointer;transition:all .2s;
+  display:flex;flex-direction:column;align-items:center;gap:5px;position:relative}
+.char-card:hover{transform:translateY(-5px) scale(1.04)}
+.char-card.selected{border-width:3px;transform:translateY(-7px) scale(1.07)}
+.char-face{width:64px;height:64px;border-radius:50%;overflow:hidden;flex-shrink:0}
+.char-face svg{width:100%;height:100%;display:block}
+.char-name{font-size:.82rem;font-weight:bold;color:#fff}
+.char-desc{font-size:.62rem;color:#aaa}
+.char-hs{font-size:.6rem;color:#777}
+.char-check{position:absolute;top:5px;right:7px;font-size:.75rem;opacity:0;transition:opacity .2s}
+.char-card.selected .char-check{opacity:1}
+
+/* ── Game UI ── */
+#game-container{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;width:100%;padding:12px}
+h1{color:#fff;font-size:1.7rem;text-align:center;text-shadow:0 0 20px #ff00ff;animation:titlePulse 2s infinite;margin-bottom:6px}
+
+#score-board{display:flex;gap:20px;margin-bottom:8px}
+.score-box{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);
+  border-radius:12px;padding:5px 14px;text-align:center}
+.score-label{color:#aaa;font-size:.65rem;text-transform:uppercase;letter-spacing:2px}
+.score-value{color:#fff;font-size:1.3rem;font-weight:bold}
+#score-val{color:#00ffff;text-shadow:0 0 10px #00ffff}
+#combo-val{color:#ff00ff;text-shadow:0 0 10px #ff00ff}
+
+/* ── Dancer ── */
+#dancer-wrap{display:flex;flex-direction:column;align-items:center;gap:3px;margin-bottom:6px;animation:idle 1s ease-in-out infinite}
+#dancer-face{width:64px;height:64px;border-radius:50%;overflow:hidden;border:3px solid #ff00ff;box-shadow:0 0 14px #ff00ff88;transition:border-color .2s,box-shadow .2s}
+#dancer-face svg{width:100%;height:100%;display:block}
+#dancer-name{font-size:.8rem;font-weight:bold;color:#fff;text-transform:uppercase;letter-spacing:1px}
+#fever-indicator{font-size:.8rem;font-weight:bold;letter-spacing:2px;opacity:0;transition:opacity .3s;margin-top:1px}
+
+@keyframes idle{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-5px) rotate(2deg)}}
+#dancer-wrap.dancer-left {animation:danceLeft  .3s ease-in-out !important}
+#dancer-wrap.dancer-down {animation:danceDown  .3s ease-in-out !important}
+#dancer-wrap.dancer-up   {animation:danceUp    .3s ease-in-out !important}
+#dancer-wrap.dancer-right{animation:danceRight .3s ease-in-out !important}
+@keyframes danceLeft {0%,100%{transform:rotate(-2deg)}50%{transform:translateX(-16px) rotate(-22deg) scale(1.14)}}
+@keyframes danceDown {0%,100%{transform:rotate(-2deg)}50%{transform:translateY(11px) scale(0.88)}}
+@keyframes danceUp   {0%,100%{transform:rotate(-2deg)}50%{transform:translateY(-16px) scale(1.14) rotate(10deg)}}
+@keyframes danceRight{0%,100%{transform:rotate(-2deg)}50%{transform:translateX(16px) rotate(22deg) scale(1.14)}}
+
+/* ── Fever Mode ── */
+#fever-overlay{position:fixed;inset:0;pointer-events:none;z-index:50;opacity:0;transition:opacity .3s;border:6px solid transparent}
+#fever-overlay.active{animation:feverFlash .5s infinite alternate}
+@keyframes feverFlash{from{border-color:transparent}to{border-color:var(--fever-color,#ff00ff);box-shadow:inset 0 0 60px var(--fever-color,#ff00ff)44}}
+#fever-timer{position:fixed;top:0;left:0;height:4px;background:gold;width:100%;z-index:51;transform-origin:left;transition:transform .1s linear;display:none}
+.note.fever{filter:hue-rotate(45deg) brightness(1.4)!important}
+
+/* ── Lanes ── */
+#lane-wrap{display:flex;gap:7px;margin-bottom:10px}
+.lane{width:76px;height:380px;background:rgba(255,255,255,0.04);border:2px solid rgba(255,255,255,0.1);
+  border-radius:12px;position:relative;overflow:hidden}
+.lane-key-label{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);
+  width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:1.3rem;font-weight:bold;color:#fff;border:3px solid currentColor;
+  transition:all .1s;z-index:2;background:rgba(0,0,0,0.4)}
+.lane[data-key="ArrowLeft"]  .lane-key-label{color:#ff4466;border-color:#ff4466;box-shadow:0 0 10px #ff446688}
+.lane[data-key="ArrowDown"]  .lane-key-label{color:#44ff66;border-color:#44ff66;box-shadow:0 0 10px #44ff6688}
+.lane[data-key="ArrowUp"]    .lane-key-label{color:#4466ff;border-color:#4466ff;box-shadow:0 0 10px #4466ff88}
+.lane[data-key="ArrowRight"] .lane-key-label{color:#ffaa00;border-color:#ffaa00;box-shadow:0 0 10px #ffaa0088}
+.lane.active .lane-key-label{transform:translateX(-50%) scale(1.2)}
+.lane[data-key="ArrowLeft"].active  .lane-key-label{background:#ff446666;box-shadow:0 0 26px #ff4466}
+.lane[data-key="ArrowDown"].active  .lane-key-label{background:#44ff6666;box-shadow:0 0 26px #44ff66}
+.lane[data-key="ArrowUp"].active    .lane-key-label{background:#4466ff66;box-shadow:0 0 26px #4466ff}
+.lane[data-key="ArrowRight"].active .lane-key-label{background:#ffaa0066;box-shadow:0 0 26px #ffaa00}
+
+.hit-zone{position:absolute;bottom:68px;left:50%;transform:translateX(-50%);width:58px;height:7px;border-radius:4px;opacity:.5;z-index:1}
+.lane[data-key="ArrowLeft"]  .hit-zone{background:#ff4466}
+.lane[data-key="ArrowDown"]  .hit-zone{background:#44ff66}
+.lane[data-key="ArrowUp"]    .hit-zone{background:#4466ff}
+.lane[data-key="ArrowRight"] .hit-zone{background:#ffaa00}
+
+.note{position:absolute;width:50px;left:50%;transform:translateX(-50%);height:24px;
+  border-radius:7px;top:-40px;animation:noteFall linear forwards;z-index:3;box-shadow:0 0 10px currentColor}
+.lane[data-key="ArrowLeft"]  .note{background:#ff4466;color:#ff4466}
+.lane[data-key="ArrowDown"]  .note{background:#44ff66;color:#44ff66}
+.lane[data-key="ArrowUp"]    .note{background:#4466ff;color:#4466ff}
+.lane[data-key="ArrowRight"] .note{background:#ffaa00;color:#ffaa00}
+@keyframes noteFall{from{top:-40px}to{top:420px}}
+
+.feedback{position:absolute;width:100%;text-align:center;font-size:.88rem;font-weight:bold;
+  pointer-events:none;animation:feedbackPop .6s ease-out forwards;z-index:10;bottom:90px}
+@keyframes feedbackPop{0%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-50px) scale(1.4)}}
+
+/* ── Progress / miss ── */
+#progress-bar-wrap{width:330px;height:5px;background:rgba(255,255,255,0.1);border-radius:3px;margin-bottom:7px;overflow:hidden}
+#progress-bar{height:100%;background:linear-gradient(90deg,#ff00ff,#00ffff);width:0%;transition:width .3s;border-radius:3px}
+#miss-bar-wrap{display:flex;gap:6px}
+.miss-dot{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,0.2);border:2px solid rgba(255,255,255,0.3);transition:all .2s}
+.miss-dot.used{background:#ff4466;border-color:#ff4466;box-shadow:0 0 8px #ff4466}
+
+/* ── Leaderboard screen ── */
+#lb-screen .lb-header{display:flex;gap:8px;margin-bottom:12px}
+.lb-tab{background:transparent;color:#aaa;border:1px solid #444;padding:6px 16px;
+  border-radius:20px;font-size:.85rem;cursor:pointer;transition:all .15s}
+.lb-tab.active{background:#fff;color:#000;border-color:#fff}
+#lb-list{width:100%;max-width:480px;max-height:340px;overflow-y:auto}
+.lb-row{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;
+  background:rgba(255,255,255,0.05);margin-bottom:5px;transition:background .2s}
+.lb-row:hover{background:rgba(255,255,255,0.09)}
+.lb-rank{width:28px;font-size:.9rem;font-weight:bold;color:#ffaa00;text-align:center}
+.lb-face{width:36px;height:36px;border-radius:50%;overflow:hidden;flex-shrink:0}
+.lb-face svg{width:100%;height:100%;display:block}
+.lb-info{flex:1;text-align:left}
+.lb-player{font-size:.9rem;font-weight:bold;color:#fff}
+.lb-char{font-size:.72rem;color:#aaa}
+.lb-score{font-size:1rem;font-weight:bold;color:#00ffff;text-shadow:0 0 8px #00ffff}
+#online-status{font-size:.75rem;padding:4px 12px;border-radius:12px;background:rgba(255,255,255,0.08);color:#888}
+#online-status.live{color:#44ff66}
+
+/* ── Suggestions modal ── */
+#suggest-screen .suggest-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;max-width:520px}
+.suggest-card{background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.15);
+  border-radius:14px;padding:12px;text-align:left;transition:background .2s}
+.suggest-card:hover{background:rgba(255,255,255,0.12)}
+.suggest-icon{font-size:1.4rem;margin-bottom:4px}
+.suggest-title{font-size:.9rem;font-weight:bold;color:#fff;margin-bottom:3px}
+.suggest-desc{font-size:.72rem;color:#aaa;line-height:1.4}
+.suggest-tag{display:inline-block;font-size:.6rem;padding:2px 7px;border-radius:10px;
+  background:rgba(255,200,0,0.2);color:#ffcc00;border:1px solid #ffcc0044;margin-top:4px}
+
+/* ── Game over ── */
+#final-grade{font-size:3.8rem}
+#final-char-wrap{display:flex;align-items:center;gap:10px}
+.fc-face{width:40px;height:40px;border-radius:50%;overflow:hidden}
+.fc-face svg{width:100%;height:100%;display:block}
+#final-score{font-size:2.4rem;color:#00ffff;text-shadow:0 0 20px #00ffff}
+#final-rank{font-size:.9rem;color:#ffaa00}
+#high-score-msg{color:#ffaa00;font-size:.95rem;font-weight:bold}
+
+/* ── Music toggle ── */
+#music-toggle{position:fixed;top:10px;right:12px;z-index:99;background:rgba(0,0,0,0.5);
+  border:1px solid rgba(255,255,255,0.2);color:#fff;padding:6px 12px;border-radius:20px;
+  font-size:.8rem;cursor:pointer;transition:all .15s}
+#music-toggle:hover{background:rgba(255,255,255,0.1)}
+
+/* ── Particles / confetti ── */
+.particle{position:fixed;width:8px;height:8px;border-radius:50%;pointer-events:none;z-index:200;animation:particleFly .8s ease-out forwards}
+@keyframes particleFly{from{opacity:1;transform:translate(0,0) scale(1)}to{opacity:0;transform:var(--tx) scale(0)}}
+.confetti{position:fixed;pointer-events:none;z-index:300;animation:confettiFall 1.2s ease-in forwards}
+@keyframes confettiFall{from{opacity:1;transform:translateY(0) rotate(0deg)}to{opacity:0;transform:translateY(350px) rotate(720deg)}}
+</style>
+</head>
+<body>
+
+<div id="bg-disco"><div class="disco-light l1"></div><div class="disco-light l2"></div><div class="disco-light l3"></div></div>
+<div id="fever-overlay"></div>
+<div id="fever-timer"></div>
+<button id="music-toggle">🎵 Music ON</button>
+
+<!-- ── Start ── -->
+<div id="start-screen" class="screen">
+  <div class="panel-title">💃 Dance Party! 🕺</div>
+  <div class="panel-sub">Hit arrow keys when notes reach the glow line!<br>Don't miss too many or the party ends!</div>
+  <div class="key-guide">
+    <div class="key-chip left">← Left</div><div class="key-chip down">↓ Down</div>
+    <div class="key-chip up">↑ Up</div><div class="key-chip right">→ Right</div>
+  </div>
+  <input id="player-name-input" maxlength="16" placeholder="Enter your name…">
+  <div id="difficulty-select" style="display:flex;gap:10px">
+    <button class="diff-btn selected" data-diff="easy">Easy</button>
+    <button class="diff-btn" data-diff="medium">Medium</button>
+    <button class="diff-btn" data-diff="hard">Hard</button>
+  </div>
+  <div class="row-btns">
+    <button class="btn" id="pick-char-btn">Choose Dancer →</button>
+    <button class="btn btn-ghost" id="lb-btn">🏆 Leaderboard</button>
+    <button class="btn btn-ghost" id="suggest-btn">💡 New Features</button>
+  </div>
+</div>
+
+<!-- ── Character Select ── -->
+<div id="char-select-screen" class="screen hidden">
+  <div class="panel-title">🎤 Choose Your Dancer</div>
+  <div class="panel-sub">Pick who's hitting the dance floor!</div>
+  <div class="char-grid" id="char-grid"></div>
+  <div class="row-btns">
+    <button class="btn" id="start-btn" disabled>Let's Dance!</button>
+    <button class="btn btn-ghost" id="back-to-start">← Back</button>
+  </div>
+</div>
+
+<!-- ── Leaderboard ── -->
+<div id="lb-screen" class="screen hidden">
+  <div class="panel-title">🏆 Leaderboard</div>
+  <span id="online-status">● Local Only — add Firebase config to go online</span>
+  <div class="lb-header">
+    <button class="lb-tab active" data-tab="all">All</button>
+    <button class="lb-tab" data-tab="top">Top 3</button>
+  </div>
+  <div id="lb-list"></div>
+  <button class="btn btn-ghost" id="lb-back">← Back</button>
+</div>
+
+<!-- ── Suggestions ── -->
+<div id="suggest-screen" class="screen hidden">
+  <div class="panel-title">💡 Coming Soon!</div>
+  <div class="panel-sub">Vote for what you want next!</div>
+  <div class="suggest-grid">
+    <div class="suggest-card"><div class="suggest-icon">⚔️</div><div class="suggest-title">Battle Mode</div><div class="suggest-desc">2 players, one keyboard. WASD vs Arrows. Head-to-head dance-off!</div><span class="suggest-tag">🔥 Most Requested</span></div>
+    <div class="suggest-card"><div class="suggest-icon">⚡</div><div class="suggest-title">Power-Ups</div><div class="suggest-desc">Falling tiles: Shield (skip a miss), Double Points, Slow-Mo!</div><span class="suggest-tag">Coming Next</span></div>
+    <div class="suggest-card"><div class="suggest-icon">✨</div><div class="suggest-title">Character Specials</div><div class="suggest-desc">Each dancer has a unique ability unlocked at 10x combo!</div><span class="suggest-tag">Planned</span></div>
+    <div class="suggest-card"><div class="suggest-icon">📅</div><div class="suggest-title">Daily Challenge</div><div class="suggest-desc">Same note pattern for everyone each day. Compete equally!</div><span class="suggest-tag">Planned</span></div>
+    <div class="suggest-card"><div class="suggest-icon">🎭</div><div class="suggest-title">Audience Meter</div><div class="suggest-desc">Hype the crowd! When full, score burst + bonus multiplier!</div><span class="suggest-tag">Idea</span></div>
+    <div class="suggest-card"><div class="suggest-icon">🎵</div><div class="suggest-title">Endless Mode</div><div class="suggest-desc">Notes speed up over time. How long can you survive?</div><span class="suggest-tag">Idea</span></div>
+    <div class="suggest-card"><div class="suggest-icon">🏅</div><div class="suggest-title">Tournament Mode</div><div class="suggest-desc">4-player bracket. Play in turns, compare scores, one winner!</div><span class="suggest-tag">Idea</span></div>
+    <div class="suggest-card"><div class="suggest-icon">📖</div><div class="suggest-title">Story Mode</div><div class="suggest-desc">Unlock characters by completing stages. Boss battles!</div><span class="suggest-tag">Big Update</span></div>
+  </div>
+  <button class="btn btn-ghost" id="suggest-back">← Back</button>
+</div>
+
+<!-- ── Game Over ── -->
+<div id="game-over-screen" class="screen hidden">
+  <div class="panel-title">Game Over!</div>
+  <div id="final-grade">🎉</div>
+  <div id="final-char-wrap"></div>
+  <div id="final-score">0</div>
+  <div id="final-rank"></div>
+  <div id="high-score-msg" style="display:none">🏆 New Personal Best!</div>
+  <div class="row-btns">
+    <button class="btn" id="play-again-btn">Dance Again!</button>
+    <button class="btn btn-ghost" id="change-char-btn">Change Dancer</button>
+    <button class="btn btn-ghost" id="see-lb-btn">🏆 Rankings</button>
+  </div>
+</div>
+
+<!-- ── Game UI ── -->
+<div id="game-container">
+  <h1>💃 Dance Party! 🕺</h1>
+  <div id="score-board">
+    <div class="score-box"><div class="score-label">Score</div><div class="score-value" id="score-val">0</div></div>
+    <div class="score-box"><div class="score-label">Combo</div><div class="score-value" id="combo-val">x1</div></div>
+    <div class="score-box"><div class="score-label">Best</div><div class="score-value" id="best-val">0</div></div>
+  </div>
+  <div id="dancer-wrap">
+    <div id="dancer-face"></div>
+    <span id="dancer-name"></span>
+    <span id="fever-indicator">🔥 FEVER!</span>
+  </div>
+  <div id="progress-bar-wrap"><div id="progress-bar"></div></div>
+  <div id="lane-wrap">
+    <div class="lane" data-key="ArrowLeft"><div class="hit-zone"></div><div class="lane-key-label">←</div></div>
+    <div class="lane" data-key="ArrowDown"><div class="hit-zone"></div><div class="lane-key-label">↓</div></div>
+    <div class="lane" data-key="ArrowUp"><div class="hit-zone"></div><div class="lane-key-label">↑</div></div>
+    <div class="lane" data-key="ArrowRight"><div class="hit-zone"></div><div class="lane-key-label">→</div></div>
+  </div>
+  <div id="miss-bar-wrap">
+    <div class="miss-dot" id="miss0"></div><div class="miss-dot" id="miss1"></div>
+    <div class="miss-dot" id="miss2"></div><div class="miss-dot" id="miss3"></div>
+    <div class="miss-dot" id="miss4"></div>
+  </div>
+</div>
+
+<script>
+// ╔══════════════════════════════════════════════════════╗
+// ║  ONLINE SETUP                                        ║
+// ║  1. Go to firebase.google.com → create free project  ║
+// ║  2. Enable Realtime Database (test mode)             ║
+// ║  3. Replace null below with your firebaseConfig      ║
+// ╚══════════════════════════════════════════════════════╝
+const FIREBASE_CONFIG = null;
+// const FIREBASE_CONFIG = {
+//   apiKey: "YOUR_KEY",
+//   authDomain: "YOUR_PROJECT.firebaseapp.com",
+//   databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+//   projectId: "YOUR_PROJECT_ID",
+// };
+
+// ── SVG Faces ──────────────────────────────────────────────────────────────────
+const FACES = {
+  bianca:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#3a0a2e"/><ellipse cx="50" cy="40" rx="34" ry="36" fill="#150810"/><path d="M16 48 Q8 72 13 100" stroke="#150810" stroke-width="18" fill="none" stroke-linecap="round"/><path d="M84 48 Q92 72 87 100" stroke="#150810" stroke-width="18" fill="none" stroke-linecap="round"/><path d="M18 54 Q11 70 16 94" stroke="#ff69b4" stroke-width="3.5" fill="none" stroke-linecap="round" opacity=".9"/><ellipse cx="50" cy="57" rx="27" ry="29" fill="#f8c5a0"/><path d="M22 38 Q50 20 78 38 Q70 26 50 22 Q30 26 22 38" fill="#150810"/><path d="M32 43 Q38 39 44 41" stroke="#1a0800" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M56 41 Q62 39 68 43" stroke="#1a0800" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="39" cy="50" rx="7" ry="7.5" fill="white"/><ellipse cx="61" cy="50" rx="7" ry="7.5" fill="white"/><circle cx="39.5" cy="51" r="4.8" fill="#3d1800"/><circle cx="61.5" cy="51" r="4.8" fill="#3d1800"/><circle cx="39.5" cy="51" r="2.2" fill="#0a0400"/><circle cx="61.5" cy="51" r="2.2" fill="#0a0400"/><circle cx="41.5" cy="48.5" r="1.5" fill="white"/><circle cx="63.5" cy="48.5" r="1.5" fill="white"/><path d="M32 44.5 Q36 41 40.5 43.5" stroke="#0a0400" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M53.5 43.5 Q58 41 64 44.5" stroke="#0a0400" stroke-width="2" fill="none" stroke-linecap="round"/><ellipse cx="31" cy="59" rx="7" ry="4" fill="#ffaaaa" opacity=".38"/><ellipse cx="69" cy="59" rx="7" ry="4" fill="#ffaaaa" opacity=".38"/><circle cx="47" cy="62" r="1.3" fill="#c4875a" opacity=".55"/><circle cx="53" cy="62" r="1.3" fill="#c4875a" opacity=".55"/><path d="M38 69 Q44 65.5 50 66.5 Q56 65.5 62 69 Q56 76 50 77 Q44 76 38 69Z" fill="#e04878"/><path d="M38 69 Q44 65.5 50 66.5 Q56 65.5 62 69" stroke="#c02860" stroke-width=".8" fill="none"/><circle cx="22" cy="57" r="3.5" fill="#ff69b4"/><line x1="22" y1="60.5" x2="22" y2="67" stroke="#ff69b4" stroke-width="2"/><polygon points="19,67 22,73 25,67" fill="#ff69b4"/><path d="M78 20 L79.5 16 L81 20 L85 21.5 L81 23 L79.5 27 L78 23 L74 21.5Z" fill="#ff69b4" opacity=".9"/></svg>`,
+
+  crista:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#2a1800"/><circle cx="50" cy="30" r="34" fill="#b86820"/><circle cx="28" cy="38" r="18" fill="#b86820"/><circle cx="72" cy="38" r="18" fill="#b86820"/><circle cx="20" cy="55" r="14" fill="#c87830"/><circle cx="80" cy="55" r="14" fill="#c87830"/><circle cx="50" cy="22" r="10" fill="#d4902a" opacity=".7"/><ellipse cx="50" cy="58" rx="26" ry="28" fill="#d4956b"/><path d="M33 44 Q39 41 44 43" stroke="#5a2800" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M56 43 Q61 41 67 44" stroke="#5a2800" stroke-width="2.5" fill="none" stroke-linecap="round"/><ellipse cx="39" cy="51" rx="7" ry="7" fill="white"/><ellipse cx="61" cy="51" rx="7" ry="7" fill="white"/><circle cx="39" cy="52" r="4.8" fill="#7a4010"/><circle cx="61" cy="52" r="4.8" fill="#7a4010"/><circle cx="39" cy="52" r="2.2" fill="#1a0800"/><circle cx="61" cy="52" r="2.2" fill="#1a0800"/><circle cx="41" cy="49.5" r="1.5" fill="white"/><circle cx="63" cy="49.5" r="1.5" fill="white"/><path d="M32 46 Q36 43 40 45" stroke="#1a0800" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M54 45 Q58 43 64 46" stroke="#1a0800" stroke-width="1.8" fill="none" stroke-linecap="round"/><ellipse cx="31" cy="60" rx="7" ry="4.5" fill="#e06830" opacity=".3"/><ellipse cx="69" cy="60" rx="7" ry="4.5" fill="#e06830" opacity=".3"/><path d="M47 63 Q50 68 53 63" stroke="#a05830" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M37 71 Q50 80 63 71" fill="#b84010" stroke="#8a2800" stroke-width=".5"/><path d="M37 71 Q50 75 63 71" fill="white"/><circle cx="33" cy="71" r="1.5" fill="#b87060" opacity=".5"/><circle cx="67" cy="71" r="1.5" fill="#b87060" opacity=".5"/><path d="M68 25 L69.5 21 L71 25 L75 26.5 L71 28 L69.5 32 L68 28 L64 26.5Z" fill="#ffd700" stroke="#c8a000" stroke-width=".5"/><circle cx="23" cy="59" r="3" fill="#ffd700"/><circle cx="77" cy="59" r="3" fill="#ffd700"/></svg>`,
+
+  angel:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#0a1828"/><ellipse cx="50" cy="14" rx="20" ry="5" fill="none" stroke="#ffd700" stroke-width="3.5" opacity=".9"/><ellipse cx="50" cy="14" rx="20" ry="5" fill="none" stroke="#ffd700" stroke-width="6" opacity=".15"/><ellipse cx="50" cy="44" rx="32" ry="32" fill="#e8d070"/><path d="M18 52 Q10 72 18 100" stroke="#e8d070" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M82 52 Q90 72 82 100" stroke="#e8d070" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M22 54 Q15 70 20 92" stroke="#f8f0a0" stroke-width="5" fill="none" stroke-linecap="round" opacity=".7"/><ellipse cx="50" cy="58" rx="27" ry="29" fill="#fde8d4"/><path d="M22 40 Q50 22 78 40 Q70 28 50 26 Q30 28 22 40" fill="#e8d070"/><path d="M33 44 Q38 41 43 43" stroke="#b09040" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M57 43 Q62 41 67 44" stroke="#b09040" stroke-width="1.8" fill="none" stroke-linecap="round"/><ellipse cx="39" cy="51" rx="7" ry="7.5" fill="white"/><ellipse cx="61" cy="51" rx="7" ry="7.5" fill="white"/><circle cx="39.5" cy="52" r="5" fill="#5590e8"/><circle cx="61.5" cy="52" r="5" fill="#5590e8"/><circle cx="39.5" cy="52" r="2.2" fill="#0a1830"/><circle cx="61.5" cy="52" r="2.2" fill="#0a1830"/><circle cx="41.5" cy="49.5" r="1.5" fill="white"/><circle cx="63.5" cy="49.5" r="1.5" fill="white"/><path d="M32 46 Q36 43 40 45" stroke="#806030" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M54 45 Q58 43 64 46" stroke="#806030" stroke-width="1.6" fill="none" stroke-linecap="round"/><ellipse cx="31" cy="60" rx="7" ry="4" fill="#ffb0c0" opacity=".35"/><ellipse cx="69" cy="60" rx="7" ry="4" fill="#ffb0c0" opacity=".35"/><circle cx="47.5" cy="62" r="1.2" fill="#d4a080" opacity=".5"/><circle cx="52.5" cy="62" r="1.2" fill="#d4a080" opacity=".5"/><path d="M40 70 Q50 77 60 70" fill="none" stroke="#d07080" stroke-width="2.2" stroke-linecap="round"/><circle cx="22" cy="58" r="3.5" fill="white" stroke="#e0c080" stroke-width=".8"/><circle cx="78" cy="58" r="3.5" fill="white" stroke="#e0c080" stroke-width=".8"/><circle cx="50" cy="7" r="1.2" fill="white" opacity=".9"/></svg>`,
+
+  clark:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#081808"/><path d="M0 85 Q20 75 35 82 L50 78 L65 82 Q80 75 100 85 L100 100 L0 100Z" fill="#1a2a1a"/><path d="M35 82 L50 78 L65 82 Q50 90 35 82Z" fill="#e8e8e8"/><ellipse cx="50" cy="38" rx="30" ry="30" fill="#101010"/><ellipse cx="50" cy="57" rx="27" ry="29" fill="#c8906a"/><path d="M22 42 Q50 18 78 42 Q72 26 50 22 Q28 26 22 42" fill="#101010"/><rect x="21" y="48" width="6" height="12" rx="3" fill="#101010"/><rect x="73" y="48" width="6" height="12" rx="3" fill="#101010"/><path d="M31 43 Q38 40 44 42" stroke="#0a0808" stroke-width="2.8" fill="none" stroke-linecap="round"/><path d="M56 42 Q62 40 69 43" stroke="#0a0808" stroke-width="2.8" fill="none" stroke-linecap="round"/><ellipse cx="39" cy="50" rx="7" ry="7" fill="white"/><ellipse cx="61" cy="50" rx="7" ry="7" fill="white"/><circle cx="39.5" cy="51" r="5" fill="#2a1800"/><circle cx="61.5" cy="51" r="5" fill="#2a1800"/><circle cx="39.5" cy="51" r="2.2" fill="#080400"/><circle cx="61.5" cy="51" r="2.2" fill="#080400"/><circle cx="41.5" cy="48.5" r="1.5" fill="white"/><circle cx="63.5" cy="48.5" r="1.5" fill="white"/><path d="M32.5 45 Q37 42 41 44" stroke="#080400" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M55 44 Q59 42 63.5 45" stroke="#080400" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M46 60 Q43 65 46 68 M54 60 Q57 65 54 68 M46 68 Q50 70 54 68" stroke="#a07050" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M40 74 Q50 80 62 73" fill="none" stroke="#8a5030" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="50" cy="80" rx="12" ry="4" fill="#8a6040" opacity=".15"/><circle cx="22.5" cy="57" r="2.5" fill="#44ff66"/></svg>`,
+
+  keith:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#1a0500"/><ellipse cx="50" cy="36" rx="32" ry="30" fill="#141414"/><polygon points="30,32 26,10 34,30" fill="#141414"/><polygon points="40,26 38,6 46,26" fill="#141414"/><polygon points="50,23 50,3 56,23" fill="#141414"/><polygon points="60,26 62,6 66,26" fill="#141414"/><polygon points="70,32 74,10 66,30" fill="#141414"/><polygon points="27,22 26,10 31,20" fill="#ff4400"/><polygon points="39.5,15 38,6 44,15" fill="#ff4400"/><polygon points="50,12 50,3 55,12" fill="#ff5500"/><polygon points="61,15 62,6 66.5,15" fill="#ff4400"/><polygon points="73,22 74,10 69,20" fill="#ff4400"/><rect x="19" y="36" width="62" height="9" rx="4.5" fill="#ff5500"/><ellipse cx="50" cy="59" rx="27" ry="28" fill="#d48868"/><path d="M31 47 Q38 43.5 44 46" stroke="#0a0800" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M56 46 Q62 43.5 69 47" stroke="#0a0800" stroke-width="2.6" fill="none" stroke-linecap="round"/><ellipse cx="39" cy="53" rx="7" ry="7" fill="white"/><ellipse cx="61" cy="53" rx="7" ry="7" fill="white"/><circle cx="39.5" cy="54" r="5" fill="#1a0c00"/><circle cx="61.5" cy="54" r="5" fill="#1a0c00"/><circle cx="39.5" cy="54" r="2.5" fill="#060200"/><circle cx="61.5" cy="54" r="2.5" fill="#060200"/><circle cx="41.5" cy="51.5" r="1.5" fill="white"/><circle cx="63.5" cy="51.5" r="1.5" fill="white"/><ellipse cx="39" cy="58" rx="6" ry="2.5" fill="#6a3018" opacity=".35"/><ellipse cx="61" cy="58" rx="6" ry="2.5" fill="#6a3018" opacity=".35"/><path d="M32.5 48 Q37 45 41 47" stroke="#060200" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M55 47 Q59 45 63.5 48" stroke="#060200" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M47 65 Q50 70 53 65" stroke="#a86840" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M40 75 Q48 79 62 73" fill="none" stroke="#883820" stroke-width="2.4" stroke-linecap="round"/><circle cx="22" cy="60" r="3.5" fill="#ff5500"/><circle cx="22" cy="60" r="1.5" fill="white"/><path d="M73 62 L71 68 L74 68 L72 75" stroke="#ff5500" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>`,
+
+  kenneth:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#080e1a"/><ellipse cx="50" cy="38" rx="30" ry="30" fill="#101820"/><path d="M20 48 Q12 68 18 100" stroke="#101820" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M80 48 Q88 68 82 100" stroke="#101820" stroke-width="14" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="57" rx="27" ry="29" fill="#a06840"/><path d="M22 40 Q50 20 78 40 Q72 28 50 24 Q28 28 22 40" fill="#101820"/><rect x="20" y="46" width="5" height="10" rx="2.5" fill="#101820"/><rect x="75" y="46" width="5" height="10" rx="2.5" fill="#101820"/><path d="M31 44 Q38 40 44 43" stroke="#060c14" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M56 43 Q62 40 69 44" stroke="#060c14" stroke-width="2.6" fill="none" stroke-linecap="round"/><ellipse cx="39" cy="51" rx="7" ry="7" fill="white"/><ellipse cx="61" cy="51" rx="7" ry="7" fill="white"/><circle cx="39.5" cy="52" r="4.8" fill="#2a3060"/><circle cx="61.5" cy="52" r="4.8" fill="#2a3060"/><circle cx="39.5" cy="52" r="2.2" fill="#080c14"/><circle cx="61.5" cy="52" r="2.2" fill="#080c14"/><circle cx="41.5" cy="49.5" r="1.5" fill="white"/><circle cx="63.5" cy="49.5" r="1.5" fill="white"/><path d="M32 46 Q36 43 40 45" stroke="#080c14" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M54 45 Q58 43 64 46" stroke="#080c14" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M46 62 Q43 66 46 69 M54 62 Q57 66 54 69 M46 69 Q50 71 54 69" stroke="#7a5030" stroke-width="1.5" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="78" rx="10" ry="3" fill="#7a5030" opacity=".2"/><path d="M40 74 Q50 81 62 74" fill="none" stroke="#7a5030" stroke-width="2.2" stroke-linecap="round"/><path d="M20 85 Q35 80 40 83 L50 80 L60 83 Q65 80 80 85" stroke="#1a2a3a" stroke-width="8" fill="none" stroke-linecap="round"/></svg>`,
+
+  jae:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#1a0814"/><ellipse cx="50" cy="38" rx="32" ry="32" fill="#0a0810"/><path d="M18 50 Q10 70 16 100" stroke="#0a0810" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M82 50 Q90 70 84 100" stroke="#0a0810" stroke-width="16" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="57" rx="26" ry="28" fill="#f2c8a8"/><path d="M20 40 Q38 16 62 22 Q76 26 78 40 Q65 24 44 26 Q28 28 20 40" fill="#0a0810"/><path d="M62 22 Q82 28 78 40" fill="#0a0810"/><path d="M31 44 Q39 39 44 42" stroke="#0a0600" stroke-width="2.9" fill="none" stroke-linecap="round"/><path d="M56 42 Q62 39 68 44" stroke="#0a0600" stroke-width="2.9" fill="none" stroke-linecap="round"/><ellipse cx="39" cy="50" rx="7" ry="6.5" fill="white"/><ellipse cx="61" cy="50" rx="7" ry="6.5" fill="white"/><circle cx="39.5" cy="51" r="4.5" fill="#3a1800"/><circle cx="61.5" cy="51" r="4.5" fill="#3a1800"/><circle cx="39.5" cy="51" r="2" fill="#0a0400"/><circle cx="61.5" cy="51" r="2" fill="#0a0400"/><circle cx="41" cy="48.5" r="1.4" fill="white"/><circle cx="63" cy="48.5" r="1.4" fill="white"/><path d="M32 44.5 Q36 41.5 40 43.5" stroke="#0a0400" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M54 43.5 Q58 41.5 64 44.5" stroke="#0a0400" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M46 61 Q43 65 46 68 M54 61 Q57 65 54 68 M46 68 Q50 70 54 68" stroke="#b08060" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M41 72 Q50 78 59 72" fill="none" stroke="#a06040" stroke-width="2.2" stroke-linecap="round"/><circle cx="22" cy="57" r="2.5" fill="silver" stroke="#aaa" stroke-width=".5"/></svg>`,
+
+  cha:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#1a0808"/><ellipse cx="50" cy="24" rx="16" ry="13" fill="#1a0c08"/><circle cx="50" cy="16" r="4" fill="#1a0c08"/><path d="M50 24 Q34 28 30 40" stroke="#1a0c08" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M50 24 Q66 28 70 40" stroke="#1a0c08" stroke-width="8" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="58" rx="27" ry="29" fill="#d08870"/><ellipse cx="38" cy="46" rx="8" ry="4" fill="#1a0c08"/><ellipse cx="62" cy="46" rx="8" ry="4" fill="#1a0c08"/><path d="M30 42 Q38 36 44 42" stroke="#1a0c08" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M56 42 Q62 36 70 42" stroke="#1a0c08" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M31 44 Q38 40 44 42" stroke="#0a0600" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M56 42 Q62 40 69 44" stroke="#0a0600" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="39" cy="51" rx="7.5" ry="8" fill="white"/><ellipse cx="61" cy="51" rx="7.5" ry="8" fill="white"/><circle cx="39.5" cy="52" r="5.2" fill="#4a2800"/><circle cx="61.5" cy="52" r="5.2" fill="#4a2800"/><circle cx="39.5" cy="52" r="2.4" fill="#0a0400"/><circle cx="61.5" cy="52" r="2.4" fill="#0a0400"/><circle cx="41.5" cy="49.5" r="1.6" fill="white"/><circle cx="63.5" cy="49.5" r="1.6" fill="white"/><ellipse cx="30" cy="60" rx="7" ry="4.5" fill="#ffaaaa" opacity=".45"/><ellipse cx="70" cy="60" rx="7" ry="4.5" fill="#ffaaaa" opacity=".45"/><circle cx="47" cy="63" r="1.3" fill="#b07050" opacity=".5"/><circle cx="53" cy="63" r="1.3" fill="#b07050" opacity=".5"/><path d="M37 72 Q50 81 63 72" fill="#e04040" stroke="#a82020" stroke-width=".5"/><path d="M37 72 Q50 77 63 72" fill="white"/><path d="M42 18 Q50 12 58 18" stroke="#cc3333" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`,
+
+  pat:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#081410"/><ellipse cx="50" cy="40" rx="31" ry="31" fill="#1a2820"/><circle cx="34" cy="32" r="10" fill="#243620"/><circle cx="66" cy="32" r="10" fill="#243620"/><circle cx="50" cy="28" r="14" fill="#243620"/><path d="M19 52 Q11 72 17 100" stroke="#1a2820" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M81 52 Q89 72 83 100" stroke="#1a2820" stroke-width="14" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="58" rx="27" ry="29" fill="#ddb090"/><path d="M22 42 Q50 22 78 42 Q68 28 50 26 Q32 28 22 42" fill="#1a2820"/><path d="M31 43 Q38 39 43 41" stroke="#3a1c00" stroke-width="2.9" fill="none" stroke-linecap="round"/><path d="M57 41 Q62 39 69 43" stroke="#3a1c00" stroke-width="2.9" fill="none" stroke-linecap="round"/><ellipse cx="39" cy="50" rx="7" ry="7" fill="white"/><ellipse cx="61" cy="50" rx="7" ry="7" fill="white"/><circle cx="39.5" cy="51" r="4.8" fill="#6a4010"/><circle cx="61.5" cy="51" r="4.8" fill="#6a4010"/><circle cx="39.5" cy="51" r="2.2" fill="#1a0c00"/><circle cx="61.5" cy="51" r="2.2" fill="#1a0c00"/><circle cx="41.5" cy="48.5" r="1.5" fill="white"/><circle cx="63.5" cy="48.5" r="1.5" fill="white"/><path d="M32 45 Q36 42 40 44" stroke="#1a0c00" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M54 44 Q58 42 64 45" stroke="#1a0c00" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M46 62 Q43 66 46 69 M54 62 Q57 66 54 69 M46 69 Q50 71 54 69" stroke="#9a6030" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M40 72 Q50 79 60 72" fill="none" stroke="#8a5020" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+
+  didge:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#100818"/><ellipse cx="50" cy="36" rx="28" ry="28" fill="#0c0614"/><path d="M35 20 Q32 8 36 16" stroke="#1a0c10" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M44 16 Q42 4 46 14" stroke="#1a0c10" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M53 15 Q52 3 56 13" stroke="#1a0c10" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M62 17 Q62 5 65 16" stroke="#1a0c10" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M70 22 Q72 10 73 22" stroke="#1a0c10" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M20 50 Q12 70 18 100" stroke="#0c0614" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M80 50 Q88 70 82 100" stroke="#0c0614" stroke-width="14" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="58" rx="26" ry="28" fill="#6a3c18"/><path d="M24 40 Q50 22 76 40 Q68 28 50 26 Q32 28 24 40" fill="#0c0614"/><path d="M32 44 Q38 40 43 42" stroke="#1a0800" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M57 42 Q63 40 68 44" stroke="#1a0800" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="39" cy="51" rx="7" ry="7" fill="white"/><ellipse cx="61" cy="51" rx="7" ry="7" fill="white"/><circle cx="39.5" cy="52" r="4.8" fill="#6040a0"/><circle cx="61.5" cy="52" r="4.8" fill="#6040a0"/><circle cx="39.5" cy="52" r="2.2" fill="#100420"/><circle cx="61.5" cy="52" r="2.2" fill="#100420"/><circle cx="41.5" cy="49.5" r="1.5" fill="white"/><circle cx="63.5" cy="49.5" r="1.5" fill="white"/><path d="M32 46 Q36 43 40 45" stroke="#100420" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M54 45 Q58 43 64 46" stroke="#100420" stroke-width="2" fill="none" stroke-linecap="round"/><line x1="32" y1="46" x2="29.5" y2="44" stroke="#100420" stroke-width="1.6" stroke-linecap="round"/><line x1="64" y1="46" x2="66.5" y2="44" stroke="#100420" stroke-width="1.6" stroke-linecap="round"/><ellipse cx="32" cy="60" rx="6" ry="3.5" fill="#ff88aa" opacity=".35"/><ellipse cx="68" cy="60" rx="6" ry="3.5" fill="#ff88aa" opacity=".35"/><circle cx="47.5" cy="62" r="1.2" fill="#5a2c08" opacity=".6"/><circle cx="52.5" cy="62" r="1.2" fill="#5a2c08" opacity=".6"/><path d="M38 71 Q50 80 62 71 Q56 76 50 77 Q44 76 38 71Z" fill="#c050a0"/><path d="M38 71 Q50 75 62 71" stroke="#902060" stroke-width=".8" fill="none"/><circle cx="22" cy="57" r="2.5" fill="#aa44ff"/><circle cx="63" cy="19" r="4" fill="#ff88cc" stroke="#cc44aa" stroke-width=".8"/><circle cx="63" cy="19" r="2" fill="white" opacity=".5"/></svg>`,
+
+  paul:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#140a00"/><ellipse cx="50" cy="40" rx="30" ry="30" fill="#7a4a20"/><path d="M22 50 Q14 70 20 100" stroke="#7a4a20" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M78 50 Q86 70 80 100" stroke="#7a4a20" stroke-width="14" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="58" rx="27" ry="29" fill="#c48858"/><path d="M22 42 Q50 20 78 42 Q70 26 50 22 Q30 26 22 42" fill="#7a4a20"/><path d="M22 42 Q28 30 38 26" stroke="#5a3010" stroke-width="2" fill="none" stroke-linecap="round" opacity=".6"/><path d="M32 44 Q38 41 43 43" stroke="#3a1c00" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M57 43 Q62 41 68 44" stroke="#3a1c00" stroke-width="2.2" fill="none" stroke-linecap="round"/><rect x="31" y="47" width="17" height="11" rx="4" fill="none" stroke="#4488ff" stroke-width="2.2"/><rect x="52" y="47" width="17" height="11" rx="4" fill="none" stroke="#4488ff" stroke-width="2.2"/><rect x="47.5" y="51" width="5" height="3" rx="1" fill="none" stroke="#4488ff" stroke-width="1.5"/><ellipse cx="39.5" cy="52" rx="6" ry="6" fill="#d8ecff" opacity=".8"/><ellipse cx="60.5" cy="52" rx="6" ry="6" fill="#d8ecff" opacity=".8"/><circle cx="39.5" cy="52.5" r="3.5" fill="#5a3010"/><circle cx="60.5" cy="52.5" r="3.5" fill="#5a3010"/><circle cx="39.5" cy="52.5" r="1.6" fill="#1a0800"/><circle cx="60.5" cy="52.5" r="1.6" fill="#1a0800"/><circle cx="41" cy="50.5" r="1.1" fill="white"/><circle cx="62" cy="50.5" r="1.1" fill="white"/><circle cx="47.5" cy="64" r="1.2" fill="#a06030" opacity=".5"/><circle cx="52.5" cy="64" r="1.2" fill="#a06030" opacity=".5"/><path d="M37 72 Q50 81 63 72" fill="#c04010" stroke="#8a2800" stroke-width=".5"/><path d="M37 72 Q50 76 63 72" fill="white"/><circle cx="33" cy="72" r="1.5" fill="#c07050" opacity=".5"/><circle cx="67" cy="72" r="1.5" fill="#c07050" opacity=".5"/></svg>`,
+
+  joyce:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#180810"/><ellipse cx="50" cy="36" rx="32" ry="32" fill="#1a0c14"/><ellipse cx="50" cy="22" rx="18" ry="10" fill="#1a0c14"/><path d="M32 22 Q20 30 20 44" stroke="#1a0c14" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M32 18 Q28 14 36 10 Q44 6 50 12 Q56 6 64 10 Q72 14 68 18" fill="#1a0c14"/><path d="M18 52 Q10 72 16 100" stroke="#1a0c14" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M82 52 Q90 72 84 100" stroke="#1a0c14" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M25 48 Q20 65 22 85 Q30 75 35 60 Q38 52 44 50" fill="#1a0c14"/><ellipse cx="50" cy="57" rx="27" ry="29" fill="#e8b890"/><path d="M22 42 Q38 20 62 18 Q72 20 78 32 Q70 22 50 24 Q32 26 22 42" fill="#1a0c14"/><path d="M32 44 Q38 40 43 42" stroke="#2a0c08" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M57 42 Q62 40 68 44" stroke="#2a0c08" stroke-width="2.2" fill="none" stroke-linecap="round"/><ellipse cx="39" cy="51" rx="7" ry="7.5" fill="white"/><ellipse cx="61" cy="51" rx="7" ry="7.5" fill="white"/><circle cx="39.5" cy="52" r="4.8" fill="#4a2040"/><circle cx="61.5" cy="52" r="4.8" fill="#4a2040"/><circle cx="39.5" cy="52" r="2.2" fill="#100810"/><circle cx="61.5" cy="52" r="2.2" fill="#100810"/><circle cx="41.5" cy="49.5" r="1.5" fill="white"/><circle cx="63.5" cy="49.5" r="1.5" fill="white"/><path d="M32 45 Q36 42 40 44" stroke="#100810" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M54 44 Q58 42 64 45" stroke="#100810" stroke-width="1.8" fill="none" stroke-linecap="round"/><line x1="32" y1="45" x2="29.5" y2="43" stroke="#100810" stroke-width="1.5" stroke-linecap="round"/><line x1="64" y1="45" x2="66.5" y2="43" stroke="#100810" stroke-width="1.5" stroke-linecap="round"/><ellipse cx="31" cy="60" rx="7" ry="4" fill="#ffb0c0" opacity=".38"/><ellipse cx="69" cy="60" rx="7" ry="4" fill="#ffb0c0" opacity=".38"/><circle cx="47.5" cy="62" r="1.2" fill="#c49070" opacity=".5"/><circle cx="52.5" cy="62" r="1.2" fill="#c49070" opacity=".5"/><path d="M39 70 Q50 77 61 70 Q56 75 50 76 Q44 75 39 70Z" fill="#d04880"/><path d="M39 70 Q50 74 61 70" stroke="#a82860" stroke-width=".8" fill="none"/><circle cx="22" cy="57" r="4" fill="white" stroke="#d0a0c0" stroke-width=".8"/><circle cx="22" cy="64" r="2.5" fill="white" stroke="#d0a0c0" stroke-width=".8"/></svg>`,
+
+  jm:`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#001414"/><ellipse cx="50" cy="38" rx="30" ry="28" fill="#101818"/><path d="M22 46 Q14 66 20 100" stroke="#101818" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M78 46 Q86 66 80 100" stroke="#101818" stroke-width="14" fill="none" stroke-linecap="round"/><ellipse cx="50" cy="57" rx="26" ry="28" fill="#c07848"/><path d="M22 40 Q50 20 78 40 Q72 28 50 24 Q28 28 22 40" fill="#101818"/><rect x="20" y="36" width="8" height="14" rx="4" fill="#101818"/><rect x="72" y="36" width="8" height="14" rx="4" fill="#101818"/><path d="M24 38 Q32 30 42 36" stroke="#1a2020" stroke-width="3" fill="none" stroke-linecap="round" opacity=".6"/><path d="M58 36 Q68 30 76 38" stroke="#1a2020" stroke-width="3" fill="none" stroke-linecap="round" opacity=".6"/><path d="M32 44 Q38 40 44 42" stroke="#0a0c08" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M56 42 Q62 40 68 44" stroke="#0a0c08" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="39" cy="50" rx="7" ry="7" fill="white"/><ellipse cx="61" cy="50" rx="7" ry="7" fill="white"/><circle cx="39.5" cy="51" r="4.8" fill="#0a3040"/><circle cx="61.5" cy="51" r="4.8" fill="#0a3040"/><circle cx="39.5" cy="51" r="2.2" fill="#040c10"/><circle cx="61.5" cy="51" r="2.2" fill="#040c10"/><circle cx="41.5" cy="48.5" r="1.5" fill="white"/><circle cx="63.5" cy="48.5" r="1.5" fill="white"/><path d="M32 45 Q36 42 40 44" stroke="#040c10" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M54 44 Q58 42 64 45" stroke="#040c10" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M46 62 Q43 66 46 69 M54 62 Q57 66 54 69 M46 69 Q50 71 54 69" stroke="#906040" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M40 74 Q48 78 62 73" fill="none" stroke="#805030" stroke-width="2.4" stroke-linecap="round"/><circle cx="78" cy="56" r="2.5" fill="#00ddff"/></svg>`
+};
+
+// ── Characters ─────────────────────────────────────────────────────────────────
+const CHARACTERS = [
+  {id:'bianca', name:'Bianca',  color:'#ff69b4', glow:'#ff69b4', desc:'Drama Queen'},
+  {id:'crista', name:'Crista',  color:'#ffd700', glow:'#ffd700', desc:'Star Power'},
+  {id:'angel',  name:'Angel',   color:'#87ceeb', glow:'#87ceeb', desc:'Heavenly Moves'},
+  {id:'clark',  name:'Clark',   color:'#44ff66', glow:'#44ff66', desc:'Smooth Grooves'},
+  {id:'keith',  name:'Keith',   color:'#ff6633', glow:'#ff6633', desc:'Rock the Floor'},
+  {id:'kenneth',name:'Kenneth', color:'#4488ff', glow:'#4488ff', desc:'The Captain'},
+  {id:'jae',    name:'Jae',     color:'#ff88cc', glow:'#ff88cc', desc:'K-Pop Star'},
+  {id:'cha',    name:'Cha',     color:'#ff4444', glow:'#ff4444', desc:'Hype Machine'},
+  {id:'pat',    name:'Pat',     color:'#44ddaa', glow:'#44ddaa', desc:'Chill Vibes'},
+  {id:'didge',  name:'Didge',   color:'#aa44ff', glow:'#aa44ff', desc:'The Artist'},
+  {id:'paul',   name:'Paul',    color:'#ff8800', glow:'#ff8800', desc:'Good Energy'},
+  {id:'joyce',  name:'Joyce',   color:'#ee44aa', glow:'#ee44aa', desc:'Elegant Grace'},
+  {id:'jm',     name:'JM',      color:'#00ddff', glow:'#00ddff', desc:'Cool Factor'},
+];
+
+// ── Config ─────────────────────────────────────────────────────────────────────
+const LANE_H    = 380, HIT_Y = 68, NOTE_H = 24, MAX_MISS = 5, SONG_BEATS = 60;
+const DIFFICULTY = {
+  easy:  {bpm:80,  spawn:1200, hit:90},
+  medium:{bpm:110, spawn:850,  hit:70},
+  hard:  {bpm:145, spawn:580,  hit:55},
+};
+const KEYS = ['ArrowLeft','ArrowDown','ArrowUp','ArrowRight'];
+
+// ── State ──────────────────────────────────────────────────────────────────────
+let gameActive=false, score=0, combo=1, misses=0, beatsHit=0;
+let currentDiff='easy', selectedChar=null, playerName='Player';
+let spawnTimer=null, endTimer=null, noteId=0, activeNotes={};
+let feverActive=false, feverTimer=null, feverEl=document.getElementById('fever-overlay');
+let feverTimerEl=document.getElementById('fever-timer');
+let musicOn=true;
+
+// ── Music Engine ───────────────────────────────────────────────────────────────
+const Music = {
+  ctx:null, step:0, interval:null, nextTime:0, bpm:120,
+  start(bpm){
+    try{
+      this.bpm=bpm; this.step=0;
+      this.ctx=new(window.AudioContext||window.webkitAudioContext)();
+      this.nextTime=this.ctx.currentTime+.05;
+      this.interval=setInterval(()=>this._tick(),25);
+    }catch(e){}
+  },
+  stop(){
+    clearInterval(this.interval);
+    try{if(this.ctx)this.ctx.close();}catch(e){}
+    this.ctx=null;
+  },
+  _tick(){
+    if(!this.ctx)return;
+    const stepDur=(60/this.bpm)/4;
+    while(this.nextTime<this.ctx.currentTime+.1){
+      this._play(this.nextTime,this.step);
+      this.step=(this.step+1)%32;
+      this.nextTime+=stepDur;
+    }
+  },
+  _play(t,s){
+    // 32-step (2-bar) patterns
+    const K=[1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0, 1,0,0,0,0,0,1,0,1,0,0,0,0,0,0,0];
+    const S=[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0, 0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,1];
+    const H=[1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0, 1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0];
+    const B=[65,0,0,0,0,0,65,0,0,0,73,0,0,0,0,0, 65,0,0,0,0,0,73,0,82,0,0,0,73,0,0,0];
+    const L=[261,0,0,0,0,0,0,0,329,0,0,0,0,0,0,0, 392,0,0,0,0,0,0,0,329,0,0,0,293,0,0,0];
+    if(K[s])this._kick(t);
+    if(S[s])this._snare(t);
+    if(H[s])this._hat(t,s%4===0?.35:.18);
+    if(B[s])this._bass(t,B[s]);
+    if(L[s])this._lead(t,L[s]);
+  },
+  _kick(t){
+    const g=this.ctx.createGain(),o=this.ctx.createOscillator();
+    g.gain.setValueAtTime(1.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.4);
+    o.frequency.setValueAtTime(180,t);o.frequency.exponentialRampToValueAtTime(40,t+.15);
+    o.connect(g);g.connect(this.ctx.destination);o.start(t);o.stop(t+.4);
+  },
+  _snare(t){
+    const n=this.ctx.sampleRate*.2,b=this.ctx.createBuffer(1,n,this.ctx.sampleRate);
+    const d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;
+    const s=this.ctx.createBufferSource();s.buffer=b;
+    const f=this.ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=1200;f.Q.value=.8;
+    const g=this.ctx.createGain();g.gain.setValueAtTime(.8,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);
+    s.connect(f);f.connect(g);g.connect(this.ctx.destination);s.start(t);s.stop(t+.2);
+    const o=this.ctx.createOscillator(),g2=this.ctx.createGain();
+    o.frequency.value=200;g2.gain.setValueAtTime(.4,t);g2.gain.exponentialRampToValueAtTime(.001,t+.1);
+    o.connect(g2);g2.connect(this.ctx.destination);o.start(t);o.stop(t+.1);
+  },
+  _hat(t,v){
+    const n=this.ctx.sampleRate*.05,b=this.ctx.createBuffer(1,n,this.ctx.sampleRate);
+    const d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;
+    const s=this.ctx.createBufferSource();s.buffer=b;
+    const f=this.ctx.createBiquadFilter();f.type='highpass';f.frequency.value=8000;
+    const g=this.ctx.createGain();g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);
+    s.connect(f);f.connect(g);g.connect(this.ctx.destination);s.start(t);s.stop(t+.05);
+  },
+  _bass(t,freq){
+    const o=this.ctx.createOscillator(),g=this.ctx.createGain();
+    o.type='sine';o.frequency.value=freq;
+    g.gain.setValueAtTime(.5,t);g.gain.exponentialRampToValueAtTime(.001,t+.28);
+    o.connect(g);g.connect(this.ctx.destination);o.start(t);o.stop(t+.28);
+  },
+  _lead(t,freq){
+    const o=this.ctx.createOscillator(),g=this.ctx.createGain();
+    o.type='sine';o.frequency.value=freq;
+    g.gain.setValueAtTime(.18,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);
+    o.connect(g);g.connect(this.ctx.destination);o.start(t);o.stop(t+.2);
+  }
+};
+
+// ── Firebase / Leaderboard ─────────────────────────────────────────────────────
+let db=null;
+if(FIREBASE_CONFIG){
+  try{
+    firebase.initializeApp(FIREBASE_CONFIG);
+    db=firebase.database();
+    document.getElementById('online-status').textContent='● Live — Online Leaderboard Active';
+    document.getElementById('online-status').classList.add('live');
+  }catch(e){ console.log('Firebase init failed',e); }
+}
+
+function getCharHS(id){return parseInt(localStorage.getItem(`danceHS_${id}`)||'0');}
+
+function saveScore(){
+  const name=playerName||'Player';
+  const key=`${name}_${selectedChar.id}`;
+  const entry={name,character:selectedChar.id,charName:selectedChar.name,score,t:Date.now()};
+  // Always save local
+  const local=JSON.parse(localStorage.getItem('danceScores')||'[]');
+  const existing=local.findIndex(e=>e.name===name&&e.character===selectedChar.id);
+  if(existing>=0){if(score>local[existing].score)local[existing]=entry;}
+  else local.push(entry);
+  localStorage.setItem('danceScores',JSON.stringify(local));
+  // Save to Firebase if configured
+  if(db)db.ref('scores/'+key).transaction(cur=>(!cur||score>cur.score)?entry:cur);
+}
+
+async function loadLeaderboard(tab='all'){
+  const list=document.getElementById('lb-list');
+  list.innerHTML='<div style="color:#888;text-align:center;padding:20px">Loading…</div>';
+  let rows=[];
+  if(db){
+    const snap=await db.ref('scores').orderByChild('score').limitToLast(50).once('value');
+    snap.forEach(c=>rows.push(c.val()));
+  } else {
+    rows=JSON.parse(localStorage.getItem('danceScores')||'[]');
+  }
+  rows.sort((a,b)=>b.score-a.score);
+  if(tab==='top')rows=rows.slice(0,3);
+  list.innerHTML='';
+  if(!rows.length){list.innerHTML='<div style="color:#888;text-align:center;padding:20px">No scores yet — be the first!</div>';return;}
+  rows.forEach((r,i)=>{
+    const ch=CHARACTERS.find(c=>c.id===r.character)||{color:'#fff',name:r.character||'?'};
+    const div=document.createElement('div');div.className='lb-row';
+    const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':`${i+1}`;
+    div.innerHTML=`<span class="lb-rank">${medal}</span>
+      <div class="lb-face">${FACES[r.character]||''}</div>
+      <div class="lb-info"><div class="lb-player">${r.name||'?'}</div><div class="lb-char" style="color:${ch.color}">${ch.name||r.character}</div></div>
+      <span class="lb-score">${(r.score||0).toLocaleString()}</span>`;
+    list.appendChild(div);
+  });
+}
+
+// ── DOM refs ───────────────────────────────────────────────────────────────────
+const scoreEl=document.getElementById('score-val'),comboEl=document.getElementById('combo-val');
+const bestEl=document.getElementById('best-val'),dancerFace=document.getElementById('dancer-face');
+const dancerName=document.getElementById('dancer-name'),dancerWrap=document.getElementById('dancer-wrap');
+const progressEl=document.getElementById('progress-bar'),missDots=[...document.querySelectorAll('.miss-dot')];
+const feverInd=document.getElementById('fever-indicator');
+const lanes={};document.querySelectorAll('.lane').forEach(l=>lanes[l.dataset.key]=l);
+
+// ── Build character grid ────────────────────────────────────────────────────────
+const grid=document.getElementById('char-grid');
+CHARACTERS.forEach(ch=>{
+  const card=document.createElement('div');card.className='char-card';card.dataset.id=ch.id;
+  const hs=getCharHS(ch.id);
+  card.innerHTML=`<span class="char-check" style="color:${ch.color}">✔</span>
+    <div class="char-face">${FACES[ch.id]}</div>
+    <span class="char-name" style="color:${ch.color}">${ch.name}</span>
+    <span class="char-desc">${ch.desc}</span>
+    <span class="char-hs" id="hs-${ch.id}">Best: ${hs.toLocaleString()}</span>`;
+  card.addEventListener('click',()=>selectChar(ch.id));
+  grid.appendChild(card);
+});
+
+function selectChar(id){
+  selectedChar=CHARACTERS.find(c=>c.id===id);
+  document.querySelectorAll('.char-card').forEach(c=>{
+    c.classList.remove('selected');
+    c.style.borderColor='rgba(255,255,255,0.15)';c.style.boxShadow='none';c.style.background='rgba(255,255,255,0.06)';
+  });
+  const card=document.querySelector(`.char-card[data-id="${id}"]`);
+  card.classList.add('selected');
+  card.style.borderColor=selectedChar.color;card.style.boxShadow=`0 0 20px ${selectedChar.glow}66`;
+  card.style.background=`${selectedChar.glow}14`;
+  document.getElementById('start-btn').disabled=false;
+  applyCharUI();
+}
+
+function applyCharUI(){
+  if(!selectedChar)return;
+  dancerFace.innerHTML=FACES[selectedChar.id];
+  dancerFace.style.borderColor=selectedChar.color;
+  dancerFace.style.boxShadow=`0 0 16px ${selectedChar.glow}88`;
+  dancerName.textContent=selectedChar.name;
+  dancerName.style.color=selectedChar.color;
+  dancerName.style.textShadow=`0 0 8px ${selectedChar.glow}`;
+  feverEl.style.setProperty('--fever-color',selectedChar.color);
+}
+
+// ── Screens ────────────────────────────────────────────────────────────────────
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.add('hidden'));
+  if(id){const el=document.getElementById(id);if(el)el.classList.remove('hidden');}
+}
+
+document.getElementById('pick-char-btn').addEventListener('click',()=>{
+  playerName=document.getElementById('player-name-input').value.trim()||'Player';
+  show('char-select-screen');
+});
+document.getElementById('start-btn').addEventListener('click',()=>{if(selectedChar)startGame();});
+document.getElementById('back-to-start').addEventListener('click',()=>show('start-screen'));
+document.getElementById('play-again-btn').addEventListener('click',startGame);
+document.getElementById('change-char-btn').addEventListener('click',()=>show('char-select-screen'));
+document.getElementById('see-lb-btn').addEventListener('click',()=>{loadLeaderboard();show('lb-screen');});
+document.getElementById('lb-btn').addEventListener('click',()=>{loadLeaderboard();show('lb-screen');});
+document.getElementById('lb-back').addEventListener('click',()=>show('start-screen'));
+document.getElementById('suggest-btn').addEventListener('click',()=>show('suggest-screen'));
+document.getElementById('suggest-back').addEventListener('click',()=>show('start-screen'));
+document.querySelectorAll('.diff-btn').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.diff-btn').forEach(x=>x.classList.remove('selected'));
+  b.classList.add('selected');currentDiff=b.dataset.diff;
+}));
+document.querySelectorAll('.lb-tab').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.lb-tab').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');loadLeaderboard(b.dataset.tab);
+}));
+document.getElementById('music-toggle').addEventListener('click',()=>{
+  musicOn=!musicOn;
+  document.getElementById('music-toggle').textContent=musicOn?'🎵 Music ON':'🔇 Music OFF';
+  if(!musicOn&&Music.ctx)Music.stop();
+});
+
+// ── Fever ──────────────────────────────────────────────────────────────────────
+const FEVER_DURATION=10000;
+function startFever(){
+  if(feverActive)return;
+  feverActive=true;
+  feverEl.classList.add('active');
+  feverInd.style.opacity='1';
+  feverInd.style.color=selectedChar.color;
+  feverInd.style.textShadow=`0 0 10px ${selectedChar.glow}`;
+  feverTimerEl.style.display='block';
+  feverTimerEl.style.background=selectedChar.color;
+  let start=performance.now();
+  function tick(){
+    if(!feverActive)return;
+    const pct=1-(performance.now()-start)/FEVER_DURATION;
+    feverTimerEl.style.transform=`scaleX(${Math.max(0,pct)})`;
+    if(pct>0)requestAnimationFrame(tick);else endFever();
+  }
+  requestAnimationFrame(tick);
+  clearTimeout(feverTimer);
+  feverTimer=setTimeout(endFever,FEVER_DURATION);
+}
+function endFever(){
+  feverActive=false;
+  feverEl.classList.remove('active');
+  feverInd.style.opacity='0';
+  feverTimerEl.style.display='none';
+  combo=1;updateUI();
+}
+
+// ── Start game ─────────────────────────────────────────────────────────────────
+function startGame(){
+  show(null);
+  score=0;combo=1;misses=0;beatsHit=0;noteId=0;activeNotes={};
+  feverActive=false;feverEl.classList.remove('active');feverInd.style.opacity='0';feverTimerEl.style.display='none';
+  scoreEl.textContent='0';comboEl.textContent='x1';progressEl.style.width='0%';
+  missDots.forEach(d=>d.classList.remove('used'));clearAllNotes();
+  applyCharUI();
+  bestEl.textContent=getCharHS(selectedChar.id).toLocaleString();
+  bestEl.style.color=selectedChar.color;
+  gameActive=true;
+  const cfg=DIFFICULTY[currentDiff],fd=calcFall(cfg.bpm);
+  if(musicOn)Music.start(cfg.bpm);
+  spawnTimer=setInterval(()=>{if(gameActive)spawnNote(cfg,fd);},cfg.spawn);
+  endTimer=setTimeout(()=>endGame(true),(SONG_BEATS/(cfg.bpm/60))*1000);
+}
+
+function calcFall(bpm){return(2/(bpm/60))*1000;}
+function clearAllNotes(){document.querySelectorAll('.note').forEach(n=>n.remove());}
+
+// ── Spawn note ─────────────────────────────────────────────────────────────────
+function spawnNote(cfg,fd){
+  const key=KEYS[Math.floor(Math.random()*KEYS.length)],lane=lanes[key];
+  const note=document.createElement('div');
+  note.className='note'+(feverActive?' fever':'');
+  note.style.animationDuration=fd+'ms';
+  const id=noteId++;note.dataset.id=id;lane.appendChild(note);
+  activeNotes[id]={el:note,key,startTime:performance.now(),fd};
+  setTimeout(()=>{
+    if(activeNotes[id]){delete activeNotes[id];registerMiss(lane);note.remove();}
+  },fd+60);
+}
+
+// ── Key handler ────────────────────────────────────────────────────────────────
+document.addEventListener('keydown',e=>{
+  if(!KEYS.includes(e.key))return;e.preventDefault();
+  if(!gameActive)return;
+  lanes[e.key].classList.add('active');
+  const cls={ArrowLeft:'dancer-left',ArrowDown:'dancer-down',ArrowUp:'dancer-up',ArrowRight:'dancer-right'}[e.key];
+  dancerWrap.className='';void dancerWrap.offsetWidth;dancerWrap.className=cls;
+  const cfg=DIFFICULTY[currentDiff],fd=calcFall(cfg.bpm),now=performance.now();
+  let best=null;
+  for(const[id,n]of Object.entries(activeNotes)){
+    if(n.key!==e.key)continue;
+    const elapsed=now-n.startTime;
+    const target=fd-(HIT_Y/LANE_H)*fd+NOTE_H/2*(fd/LANE_H);
+    const diff=Math.abs(elapsed-target);
+    if(diff<cfg.hit&&(!best||diff<best.diff))best={id,diff};
+  }
+  if(best){activeNotes[best.id].el.remove();delete activeNotes[best.id];registerHit(best.diff,cfg.hit,lanes[e.key],e.key);}
+});
+document.addEventListener('keyup',e=>{if(KEYS.includes(e.key))lanes[e.key].classList.remove('active');});
+
+// ── Hit / Miss ─────────────────────────────────────────────────────────────────
+function registerHit(diff,hitW,lane,key){
+  beatsHit++;
+  const pct=diff/hitW;
+  let label,pts;
+  if(pct<.25){label='PERFECT! ✨';pts=300;}
+  else if(pct<.6){label='GREAT! 🔥';pts=200;}
+  else{label='GOOD! 👍';pts=100;}
+  const mult=feverActive?3:1;
+  pts*=combo*mult;score+=pts;
+  combo=Math.min(combo+1,8);
+  if(combo>=8&&!feverActive)startFever();
+  updateUI();showFeedback(lane,label,pts);spawnParticles(lane,key);
+  progressEl.style.width=Math.min(100,(beatsHit/SONG_BEATS)*100)+'%';
+}
+
+function registerMiss(lane){
+  if(feverActive)endFever();
+  combo=1;misses=Math.min(misses+1,MAX_MISS);
+  updateUI();showFeedback(lane,'MISS 💀',0);
+  missDots[misses-1].classList.add('used');
+  dancerFace.style.borderColor='#ff0000';dancerFace.style.boxShadow='0 0 20px #ff000088';
+  setTimeout(()=>{if(selectedChar){dancerFace.style.borderColor=selectedChar.color;dancerFace.style.boxShadow=`0 0 16px ${selectedChar.glow}88`;}},300);
+  if(misses>=MAX_MISS)endGame(false);
+}
+
+function updateUI(){scoreEl.textContent=score.toLocaleString();comboEl.textContent='x'+combo;}
+
+function showFeedback(lane,text,pts){
+  const old=lane.querySelector('.feedback');if(old)old.remove();
+  const el=document.createElement('div');el.className='feedback';
+  el.textContent=pts>0?`${text} +${pts}`:text;
+  el.style.color=pts>=300?'#ffff00':pts>0?'#00ffff':'#ff4466';
+  lane.appendChild(el);setTimeout(()=>el.remove(),700);
+}
+
+// ── Particles ──────────────────────────────────────────────────────────────────
+function spawnParticles(lane,key){
+  const r=lane.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.bottom-HIT_Y;
+  const color={ArrowLeft:'#ff4466',ArrowDown:'#44ff66',ArrowUp:'#4466ff',ArrowRight:'#ffaa00'}[key];
+  for(let i=0;i<8;i++){
+    const p=document.createElement('div');p.className='particle';
+    p.style.left=cx+'px';p.style.top=cy+'px';p.style.background=color;
+    const a=(i/8)*Math.PI*2,d=30+Math.random()*40;
+    p.style.setProperty('--tx',`translate(${Math.cos(a)*d}px,${Math.sin(a)*d}px)`);
+    p.style.animationDuration=(.5+Math.random()*.4)+'s';
+    document.body.appendChild(p);setTimeout(()=>p.remove(),900);
+  }
+}
+
+function spawnConfetti(){
+  const cols=['#ff00ff','#00ffff','#ffff00','#ff4466','#44ff66','#ffaa00'];
+  for(let i=0;i<60;i++)setTimeout(()=>{
+    const c=document.createElement('div');c.className='confetti';
+    c.style.left=Math.random()*100+'vw';c.style.top='-12px';
+    c.style.background=cols[Math.floor(Math.random()*cols.length)];
+    c.style.borderRadius=Math.random()>.5?'50%':'2px';
+    c.style.width=(6+Math.random()*8)+'px';c.style.height=c.style.width;
+    c.style.animationDuration=(.8+Math.random()*.8)+'s';
+    document.body.appendChild(c);setTimeout(()=>c.remove(),1600);
+  },i*20);
+}
+
+// ── End game ───────────────────────────────────────────────────────────────────
+function endGame(completed){
+  gameActive=false;
+  clearInterval(spawnTimer);clearTimeout(endTimer);clearTimeout(feverTimer);
+  feverActive=false;feverEl.classList.remove('active');feverInd.style.opacity='0';feverTimerEl.style.display='none';
+  clearAllNotes();Music.stop();
+  const pct=beatsHit/Math.max(1,SONG_BEATS);
+  let grade='😢';
+  if(pct>=.95&&misses===0){grade='🌟 S';spawnConfetti();}
+  else if(pct>=.9){grade='🔥 A';spawnConfetti();}
+  else if(pct>=.75)grade='🎉 B';
+  else if(pct>=.55)grade='👍 C';
+  else if(pct>=.35)grade='😅 D';
+  else grade='💀 F';
+  const charHS=getCharHS(selectedChar.id),isHS=score>charHS;
+  if(isHS){localStorage.setItem(`danceHS_${selectedChar.id}`,score);bestEl.textContent=score.toLocaleString();const hsEl=document.getElementById(`hs-${selectedChar.id}`);if(hsEl)hsEl.textContent=`Best: ${score.toLocaleString()}`;}
+  saveScore();
+  document.getElementById('final-grade').textContent=grade;
+  document.getElementById('final-score').textContent=score.toLocaleString()+' pts';
+  document.getElementById('high-score-msg').style.display=isHS?'block':'none';
+  const fw=document.getElementById('final-char-wrap');
+  fw.innerHTML=`<div class="fc-face">${FACES[selectedChar.id]}</div><span style="color:${selectedChar.color};font-size:1rem;font-weight:bold">${selectedChar.name}</span>`;
+  document.getElementById('final-rank').textContent=`${playerName} — ${currentDiff} mode`;
+  show('game-over-screen');
+}
+</script>
+</body>
+</html>
